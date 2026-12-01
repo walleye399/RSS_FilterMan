@@ -39,7 +39,7 @@ dialog{background:var(--sf);color:var(--fg);border:1px solid var(--bd);border-ra
 <nav id="tabs"></nav><div id="view"></div></div>
 </main>
 <script>
-const RX='filtaquilla@mesquilla.com#',FILES={a:'rules/rules_a.json',b:'rules/rules_b.json',feeds:'feeds.txt',limits:'stats/keyword_limits.json'};
+const RX='filtaquilla@mesquilla.com#',FILES={a:'rules/rules_a.json',b:'rules/rules_b.json',feeds:'feeds.txt',limits:'stats/keyword_limits.json',dels:'stats/keyword_deletions.json'};
 const DEST={a:{def:'X_Excluded',map:{}},b:{def:'X_Excluded',map:{Sent:'B_ExcludedBlogs'}}};
 const $=s=>document.querySelector(s);
 const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a))x==='on'?Object.entries(v).forEach(([n,f])=>e.addEventListener(n,f)):x==='text'?e.textContent=v:e.setAttribute(x,v);k.flat().forEach(c=>c!=null&&e.append(c));return e};
@@ -62,7 +62,7 @@ function andStats(r){const u=new Set(r.terms.flatMap(alts)),keys=Object.keys(S.h
  const draw=()=>ch.replaceChildren(...keys.map((x,i)=>[x,i]).sort(cmpOf(srt)).slice(0,100).map(([x])=>h('span',{class:'chip',title:'最後の除外: '+hv(x)[1]},h('span',{text:x}),h('small',{class:'m',text:' ×'+hv(x)[0]}))));
  box.append(h('div',{class:'m',text:`組み合わせ別の除外件数（${keys.length}組）`}),keys.length>1?h('select',{'aria-label':'並べ替え',on:{change:e=>{srt=e.target.value;draw()}}},[['n+','多い順'],['n-','少ない順'],['d-','新しい順'],['d+','古い順'],['c','文字種順']].map(([v,t])=>h('option',{value:v,text:t}))):null,ch);draw();return box}
 async function loadHits(){S.samples=null;try{S.hits=JSON.parse((await load('stats/keyword_hits.json')).text)}catch(e){S.hits={}}}
-async function getSamples(){if(!S.samples){try{S.samples=JSON.parse((await load('stats/keyword_samples.json')).text)}catch(e){S.samples={}}}return S.samples}
+async function getSamples(){if(!S.samples){try{S.samples=JSON.parse((await load('stats/keyword_samples.json')).text)}catch(e){return{}}}return S.samples}
 const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g,'')),c=>c.charCodeAt(0)));
 const enc=s=>{const u=new TextEncoder().encode(s);let b='';for(let i=0;i<u.length;i+=8192)b+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(b)};
 async function api(p,o={}){const r=await fetch('https://api.github.com'+p,{...o,headers:{Authorization:'Bearer '+S.tok,Accept:'application/vnd.github+json',...o.headers}});if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,160));return r}
@@ -71,7 +71,7 @@ async function load(path){const j=await(await api(`/repos/${S.repo}/contents/${p
 const ser=(k,w)=>k==='feeds'?w.join('\n'):JSON.stringify(w,null,1);
 const dirty=k=>S.D[k]&&ser(k,S.D[k].work)!==S.D[k].text;
 async function loadAll(){for(const k of Object.keys(FILES)){
- if(k==='limits'){let f;try{f=await load(FILES[k])}catch(e){const d={default:50,keys:{}};S.D[k]={sha:undefined,text:JSON.stringify(d,null,1),work:d};continue}const w=JSON.parse(f.text);w.keys=w.keys||{};if(typeof w.default!=='number')w.default=50;S.D[k]={sha:f.sha,text:f.text,work:w};continue}
+ if(k==='limits'||k==='dels'){let f;try{f=await load(FILES[k])}catch(e){const d=k==='dels'?{}:{default:50,keys:{}};S.D[k]={sha:undefined,text:JSON.stringify(d,null,1),work:d};continue}const w=JSON.parse(f.text);if(k==='limits'){w.keys=w.keys||{};if(typeof w.default!=='number')w.default=50}S.D[k]={sha:f.sha,text:f.text,work:w};continue}
  const f=await load(FILES[k]);S.D[k]={sha:f.sha,text:f.text,work:k==='feeds'?f.text.split('\n'):JSON.parse(f.text)}}}
 async function login(){try{S.user=$('#u').value.trim();S.tok=$('#t').value.trim();S.repo=$('#r').value.trim();
  const me=await(await api('/user')).json();if(me.login.toLowerCase()!==S.user.toLowerCase())throw Error('ユーザー名がトークンの持ち主と一致しません');
@@ -139,12 +139,18 @@ function blk(r,b,rebuild,head){const box=h('div',{class:'blk'}),all=kws(r,b);let
  box.append(ta,h('div',{class:'row'},h('label',{class:'m'},raw,' 正規表現のまま'),h('button',{text:'追加',on:{click:()=>{const cur=kws(r,b),have=new Set(cur.map(x=>x.toLowerCase()));let n=0;
   ta.value.split(/[\n|]/).map(s=>s.trim()).filter(Boolean).forEach(x=>{const v=b.rx&&!raw.checked?esc(x):x;if(!have.has(v.toLowerCase())){have.add(v.toLowerCase());cur.push(v);n++}});if(n)save(cur);else msg.textContent='追加なし（空欄または重複）'}}})),msg);return box}
 function removeKw(r,k,tag){r.terms=r.terms.flatMap(t=>{if(isRx(t)){const a=t.value.split('|').filter(x=>x!==k);return a.length?[{...t,value:a.join('|')}]:[]}return t.value===k?[]:[t]});if(!r.terms.length){const w=S.D[tag].work;w.splice(w.indexOf(r),1)}}
-async function showSamples(x){const L=S.D.limits.work,sm=await getSamples(),list=(sm[x.tag]||{})[x.k]||[],dg=h('dialog'),tip=h('div',{class:'m'}),inp=h('input',{type:'number',min:0,style:'width:6em',value:((L.keys[x.tag]||{})[x.k])??L.default});
- dg.append(h('b',{text:x.k}),h('div',{class:'m',text:`${x.tag}・${x.r.name} / 除外 ×${x.n} / 保管 ${list.length}件（新しい順）`}),
-  h('div',{style:'max-height:50vh;overflow:auto;margin:8px 0'},list.length?list.map(t=>h('div',{style:'border-bottom:1px solid var(--bd);padding:3px 0;overflow-wrap:anywhere',text:t})):h('div',{class:'m',text:'記録がありません（反映後の除外から記録されます）'})),
-  h('div',{class:'row m'},'この語の保管件数',inp,h('button',{text:'設定',on:{click:()=>{(L.keys[x.tag]=L.keys[x.tag]||{})[x.k]=Math.max(0,parseInt(inp.value)||0);status();tip.textContent='設定しました（保存後、次の実行から反映。減らすと古い件名は切り捨てられます）'}}}),h('button',{text:'初期値に戻す',on:{click:()=>{if(L.keys[x.tag])delete L.keys[x.tag][x.k];inp.value=L.default;status();tip.textContent='初期値に戻しました（保存後に反映）'}}})),tip,
+const nowJ=()=>new Date(Date.now()+9*36e5).toISOString().slice(0,19).replace('T',' ');
+async function showSamples(x){const L=S.D.limits.work,D=S.D.dels.work,sm=await getSamples(),all=((sm[x.tag]||{})[x.k]||[]).map(e=>typeof e==='string'?['',e]:e),dg=h('dialog'),tip=h('div',{class:'m'}),
+ inp=h('input',{type:'number',min:0,style:'width:6em',value:((L.keys[x.tag]||{})[x.k])??L.default}),head=h('div',{class:'m'}),box=h('div',{style:'max-height:50vh;overflow:auto;margin:8px 0'}),dall=h('button',{class:'x',text:'全件を削除'});
+ const ent=()=>((D[x.tag]||{})[x.k])||{},gone=e=>{const t=ent();return(t.all&&e[0]<=t.all)||(t.s&&t.s[e[1]]&&e[0]<=t.s[e[1]])},vis=()=>all.filter(e=>!gone(e));
+ const mark=f=>{const t=((D[x.tag]=D[x.tag]||{})[x.k]=D[x.tag][x.k]||{}),lim=new Date(Date.now()-12096e5).toISOString().slice(0,10);f(t);for(const g of Object.values(D))for(const [k,e] of Object.entries(g)){if(e.all&&e.all<lim)delete e.all;if(e.s)for(const [u,d] of Object.entries(e.s))if(d<lim)delete e.s[u];if(!e.all&&!Object.keys(e.s||{}).length)delete g[k]}status();paint()};
+ const paint=()=>{const v=vis();head.textContent=`${x.tag}・${x.r.name} / 除外 ×${x.n} / 保管 ${v.length}件（新しい順）`;dall.hidden=!v.length;
+  box.replaceChildren(...(v.length?v.map(e=>h('div',{class:'fr',style:'border-bottom:1px solid var(--bd);padding:3px 0'},h('span',{style:'flex:1;min-width:0;overflow-wrap:anywhere',text:e[1]}),h('small',{class:'m',text:e[0].slice(5,16)}),h('button',{class:'x',text:'×',title:'この件名を削除','aria-label':'この件名を削除',on:{click:()=>mark(t=>{(t.s=t.s||{})[e[1]]=nowJ()})}}))):[h('div',{class:'m',text:x.n?'件名の記録がありません。反映前の除外、保管件数0、または再読込が必要な可能性があります（「件数を再読込」後に開き直してください）。':'記録がありません。'})]))};
+ dall.onclick=()=>{const n=vis().length;if(n&&confirm(`この語の保管済みの件名 ${n}件を、すべて削除します（件数のカウントは残ります）。`))mark(t=>{t.all=nowJ();delete t.s})};
+ dg.append(h('b',{text:x.k}),head,box,h('div',{class:'row'},dall),
+  h('div',{class:'row m'},'この語の保管件数（0で保管しない）',inp,h('button',{text:'設定',on:{click:()=>{(L.keys[x.tag]=L.keys[x.tag]||{})[x.k]=Math.max(0,parseInt(inp.value)||0);status();tip.textContent='設定しました（保存後、次の実行から反映。減らす・0にすると、古い件名は次の実行で切り捨てられます）'}}}),h('button',{text:'初期値に戻す',on:{click:()=>{if(L.keys[x.tag])delete L.keys[x.tag][x.k];inp.value=L.default;status();tip.textContent='初期値に戻しました（保存後に反映）'}}})),tip,
   h('div',{class:'row'},h('button',{class:'p',text:'ルールを開いて見直す',on:{click:()=>{dg.close();S.focus=x.r;S.cur=x.tag;tabs();render()}}}),h('button',{text:'閉じる',on:{click:()=>dg.close()}})));
- dg.addEventListener('close',()=>dg.remove());document.body.append(dg);dg.showModal()}
+ paint();dg.addEventListener('close',()=>dg.remove());document.body.append(dg);dg.showModal()}
 function listView(v){const rows=[],L=S.D.limits.work;let o=0;
  for(const tag of['a','b']){const st=S.hits[tag]||{};S.D[tag].work.forEach(r=>{if(r.match==='always')return;
   if(r.match==='all'){const u=new Set(r.terms.flatMap(alts));Object.keys(st).filter(k=>k.includes('|')&&k.split(' | ').every(p=>u.has(p))).forEach(k=>rows.push({k,r,tag,n:st[k][0],d:st[k][1],o:o++}))}
@@ -173,7 +179,7 @@ function feeds(v){const w=S.D.feeds.work,list=h('div'),inp=h('input',{type:'text
  const add=h('button',{text:'追加',on:{click:()=>{const u=inp.value.trim();if(!/^https?:\/\/\S+$/.test(u))return alert('URLを確認してください');if(w.some(l=>(info(l)||{}).url===u))return alert('登録済みです');let i=w.length;while(i>0&&!w[i-1].trim())i--;w.splice(i,0,u);render()}}});
  v.append(h('p',{class:'m',text:'左のチェックを外すと「# 」でコメントアウトされます（取得されません）。「ブラウザ風」にチェックすると、行末に「@browser」が付き、ブラウザに近い通信で取得します。'}),h('div',{class:'row'},inp,add),list)}
 function check(){const er=[];for(const k of['a','b'])S.D[k].work.forEach(r=>r.terms.forEach(t=>{if(!isRx(t))return;if(t.value.split('|').some(x=>!x))er.push(`${k}/${r.name}: 空のキーワード（全件一致になります）`);try{new RegExp(t.value)}catch(e){er.push(`${k}/${r.name}: 正規表現エラー`)}}));return er}
-function summary(k){const d=S.D[k];if(k==='limits')return'保管件数の設定';if(k==='feeds'){const a=new Set(d.text.split('\n')),b=new Set(d.work);return`+${[...b].filter(x=>!a.has(x)).length} −${[...a].filter(x=>!b.has(x)).length}`}
+function summary(k){const d=S.D[k];if(k==='limits'||k==='dels')return'設定';if(k==='feeds'){const a=new Set(d.text.split('\n')),b=new Set(d.work);return`+${[...b].filter(x=>!a.has(x)).length} −${[...a].filter(x=>!b.has(x)).length}`}
  const m=w=>{const s=new Map();w.forEach(r=>r.terms.forEach(t=>t.value.split('|').forEach(x=>s.set(r.name+'\0'+x,1))));return s},o=m(JSON.parse(d.text)),n=m(d.work);return`+${[...n.keys()].filter(x=>!o.has(x)).length}語 −${[...o.keys()].filter(x=>!n.has(x)).length}語`}
 $('#sv').onclick=async()=>{const er=check();if(er.length)return alert(er.slice(0,5).join('\n'));const ks=Object.keys(S.D).filter(dirty);if(!confirm('保存します:\n'+ks.map(k=>`${FILES[k]}  ${summary(k)}`).join('\n')))return;
  try{for(const k of ks){const d=S.D[k],text=ser(k,d.work);const j=await(await api(`/repos/${S.repo}/contents/${FILES[k]}`,{method:'PUT',body:JSON.stringify({message:`フィルタ更新(UI): ${FILES[k]} ${summary(k)}`,content:enc(text),sha:d.sha,branch:S.br})})).json();d.sha=j.content.sha;d.text=text}status()}
