@@ -74,7 +74,7 @@ async function login(){try{S.user=$('#u').value.trim();S.tok=$('#t').value.trim(
  const rp=await(await api('/repos/'+S.repo)).json();if(rp.permissions&&!rp.permissions.push)throw Error('このリポジトリへの書き込み権限がありません');S.br=rp.default_branch;
  const c=JSON.stringify({u:S.user,t:S.tok,r:S.repo});sessionStorage.tb=c;$('#rm').checked?localStorage.tb=c:localStorage.removeItem('tb');
  await loadAll();await loadHits();$('#login').hidden=true;$('#app').hidden=false;tabs();render()}catch(e){$('#le').textContent=e.message}}
-function tabs(){const n=$('#tabs');n.replaceChildren(...Object.keys(FILES).map(k=>h('button',{'aria-pressed':k===S.cur,on:{click:()=>{S.cur=k;tabs();render()}},text:k==='feeds'?'RSSフィード':'フィルタ '+k})));status()}
+function tabs(){const n=$('#tabs');n.replaceChildren(...[...Object.keys(FILES),'list'].map(k=>h('button',{'aria-pressed':k===S.cur,on:{click:()=>{S.cur=k;tabs();render()}},text:{feeds:'RSSフィード',list:'除外リスト'}[k]||'フィルタ '+k})));status()}
 function status(){const d=Object.keys(S.D).filter(dirty);$('#sv').disabled=!d.length;$('#st').textContent=d.length?'未保存: '+d.join(', '):'保存済み'}
 window.onbeforeunload=e=>Object.keys(S.D).some(dirty)?(e.preventDefault(),''):undefined;
 function blocks(r){const b=[];r.terms.forEach((t,i)=>{const p=b[b.length-1];if(!isRx(t)&&r.match==='any'&&p&&!p.rx&&p.t.field===t.field&&p.t.op===t.op)p.idx.push(i);else b.push({rx:isRx(t),t,idx:[i]})});return b}
@@ -82,7 +82,7 @@ const kws=(r,b)=>b.rx?r.terms[b.idx[0]].value.split('|'):b.idx.map(i=>r.terms[i]
 function setKws(r,b,k){if(b.rx)r.terms[b.idx[0]].value=k.join('|');else r.terms.splice(b.idx[0],b.idx.length,...k.map(v=>({...b.t,value:v})))}
 const count=r=>blocks(r).reduce((n,b)=>n+kws(r,b).length,0);
 const dest=(k,r)=>r.result==='keep'?'残す':(DEST[k].map[r.label]||DEST[k].def);
-function render(){status();const v=$('#view');v.replaceChildren();S.cur==='feeds'?feeds(v):rules(v)}
+function render(){status();const v=$('#view');v.replaceChildren();S.cur==='list'?listView(v):S.cur==='feeds'?feeds(v):rules(v)}
 function rules(v){const k=S.cur,w=S.D[k].work,list=h('div'),res=h('div',{class:'m'});
  const q=h('input',{type:'text',placeholder:'キーワードを検索（全ルール横断）'}),nf=h('input',{type:'text',placeholder:'ルール名で絞り込み'});
  const dnd=(e,el,r)=>{e.preventDefault();const hd=e.currentTarget,dl=h('div',{class:'dl'});hd.setPointerCapture(e.pointerId);el.classList.add('drag');
@@ -107,7 +107,7 @@ function rules(v){const k=S.cur,w=S.D[k].work,list=h('div'),res=h('div',{class:'
   const terms=cr.flatMap(c=>c.get());if(!nm.value.trim()||!terms.length)return alert('ルール名と条件を入力してください');
   const nr={name:nm.value.trim(),enabled:true,match:mt.value,terms,result:'reject',label:dests(k)[+ds.value][1]};
   const i=w.findIndex(r=>r.match==='always');w.splice(i<0?w.length:i,0,nr);render()}}}))));
- v.append(h('div',{class:'row'},q,h('button',{text:'件数を再読込',on:{click:async()=>{await loadHits();render()}}})),res,h('div',{class:'row'},nf),add,list);draw()}
+ v.append(h('div',{class:'row'},q,h('button',{text:'件数を再読込',on:{click:async()=>{await loadHits();render()}}})),res,h('div',{class:'row'},nf),add,list);draw();if(S.focus){const i=w.indexOf(S.focus);S.focus=null;if(i>=0){cards[i].open=true;cards[i].scrollIntoView()}}}
 function card(k,r,w,dnd){const d=h('details',{class:r.enabled?'':'off'}),sm=h('summary');let built=false;d._r=r;
  const hd=h('span',{class:'hd',title:'ドラッグで並べ替え'},'≡');hd.onpointerdown=e=>dnd(e,d,r);hd.onclick=e=>{e.preventDefault();e.stopPropagation()};
  const head=()=>{sm.replaceChildren(...(r.match==='always'?[]:[hd]),h('b',{text:r.name}),h('small',{text:`${r.match==='always'?'常に':r.match==='all'?'AND':'OR'} / ${count(r)}語 → ${dest(k,r)}`}))};head();
@@ -134,6 +134,18 @@ function blk(r,b,rebuild,head){const box=h('div',{class:'blk'}),all=kws(r,b);let
  const ta=h('textarea',{placeholder:'追加するキーワード（改行または | 区切り）'}),raw=h('input',{type:'checkbox'});
  box.append(ta,h('div',{class:'row'},h('label',{class:'m'},raw,' 正規表現のまま'),h('button',{text:'追加',on:{click:()=>{const cur=kws(r,b),have=new Set(cur.map(x=>x.toLowerCase()));let n=0;
   ta.value.split(/[\n|]/).map(s=>s.trim()).filter(Boolean).forEach(x=>{const v=b.rx&&!raw.checked?esc(x):x;if(!have.has(v.toLowerCase())){have.add(v.toLowerCase());cur.push(v);n++}});if(n)save(cur);else msg.textContent='追加なし（空欄または重複）'}}})),msg);return box}
+function listView(v){const rows=[];let o=0;
+ for(const tag of['a','b']){const st=S.hits[tag]||{};S.D[tag].work.forEach(r=>{if(r.match==='always')return;
+  if(r.match==='all'){const u=new Set(r.terms.flatMap(alts));Object.keys(st).filter(k=>k.includes('|')&&k.split(' | ').every(p=>u.has(p))).forEach(k=>rows.push({k,r,tag,n:st[k][0],d:st[k][1],o:o++}))}
+  else new Set(r.terms.flatMap(alts)).forEach(k=>{if(k){const e=st[k]||[0,''];rows.push({k,r,tag,n:e[0],d:e[1],o:o++})}})})}
+ let lim=200;const q=h('input',{type:'text',placeholder:'キーワード・ルール名で検索'}),ts=h('select',{'aria-label':'フィルタ'},[['','フィルタ: すべて'],['a','フィルタ a'],['b','フィルタ b']].map(([x,t])=>h('option',{value:x,text:t}))),
+ ss=h('select',{'aria-label':'並べ替え'},[['n+','除外が多い順'],['n-','除外が少ない順'],['d-','最後の除外が新しい順'],['d+','最後の除外が古い順'],['c','文字種順'],['o','ルール順']].map(([x,t])=>h('option',{value:x,text:t}))),
+ z=h('input',{type:'checkbox'}),info=h('div',{class:'m'}),tb=h('div');
+ const cmp=m=>(a,b)=>{const t=m==='n+'?b.n-a.n:m==='n-'?a.n-b.n:m==='d-'?cp(b.d,a.d):m==='d+'?cp(a.d,b.d):m==='c'?(cls(a.k)-cls(b.k)||cp(a.k.toLowerCase(),b.k.toLowerCase())):0;return t||a.o-b.o};
+ const draw=()=>{const f=q.value.toLowerCase(),L=rows.filter(x=>(!ts.value||x.tag===ts.value)&&(!z.checked||!x.n)&&(!f||x.k.toLowerCase().includes(f)||x.r.name.toLowerCase().includes(f))).sort(cmp(ss.value));info.textContent=L.length+'件（行を押すとそのルールを開きます）';
+  tb.replaceChildren(...L.slice(0,lim).map(x=>h('div',{class:'fr',style:'cursor:pointer;flex-wrap:wrap;border-bottom:1px solid var(--bd);padding:4px 0',on:{click:()=>{S.focus=x.r;S.cur=x.tag;tabs();render()}}},h('span',{style:'flex:1;min-width:0;overflow-wrap:anywhere',text:x.k}),h('small',{class:'m',text:x.tag+'・'+x.r.name}),h('b',{text:'×'+x.n}),h('small',{class:'m',text:x.d||'-'}))),L.length>lim?h('button',{text:`さらに表示（残り${L.length-lim}）`,on:{click:()=>{lim+=200;draw()}}}):null)};
+ [q,ts,ss,z].forEach(e=>e.addEventListener('input',()=>{lim=200;draw()}));ts.onchange=ss.onchange=draw;
+ v.append(h('div',{class:'row'},q,h('button',{text:'件数を再読込',on:{click:async()=>{await loadHits();render()}}})),h('div',{class:'row'},ts,ss,h('label',{class:'m'},z,' 0件のみ')),info,tb);draw()}
 function feeds(v){const w=S.D.feeds.work,list=h('div'),inp=h('input',{type:'text',placeholder:'https://example.com/feed'});
  const info=l=>{const m=/^(\s*#\s*)?(https?:\/\/\S+)(\s+@browser)?\s*$/.exec(l);return m?{on:!m[1],url:m[2],br:!!m[3]}:null},mk=(on,u,br)=>(on?'':'# ')+u+(br?' @browser':'');
  w.forEach((l,i)=>{const f=info(l);if(!f){if(l.trim())list.append(h('div',{class:'m',text:l}));return}
