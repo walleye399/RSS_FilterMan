@@ -42,7 +42,7 @@ const RX='filtaquilla@mesquilla.com#',FILES={a:'rules/rules_a.json',b:'rules/rul
 const DEST={a:{def:'X_Excluded',map:{}},b:{def:'X_Excluded',map:{Sent:'B_ExcludedBlogs'}}};
 const $=s=>document.querySelector(s);
 const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a))x==='on'?Object.entries(v).forEach(([n,f])=>e.addEventListener(n,f)):x==='text'?e.textContent=v:e.setAttribute(x,v);k.flat().forEach(c=>c!=null&&e.append(c));return e};
-const S={D:{},cur:'a'};
+const S={D:{},cur:'a',hits:{}};
 const isRx=t=>t.field.startsWith(RX);
 const fj=t=>isRx(t)?(t.field.endsWith('subjectRegex')?'件名':'本文')+'(正規表現)':{subject:'件名',from:'差出人',body:'本文','content-base':'記事URL'}[t.field];
 const oj=t=>isRx(t)?'に一致':({contains:'に含む','begins with':'で始まる','ends with':'で終わる',is:'と一致'}[t.op]||t.op);
@@ -52,6 +52,15 @@ const mkT=(o,x)=>{const[,f,op]=OPTS[o];if(f.startsWith(RX)){const ks=x.split(/[\
 const defLabel=k=>(S.D[k].work.find(r=>r.result==='reject'&&!DEST[k].map[r.label])||{}).label||'興味なし（単語）';
 const dests=k=>[[DEST[k].def,defLabel(k)],...Object.entries(DEST[k].map).map(([l,f])=>[f,l])];
 const condRow=()=>{const sel=h('select',{},OPTS.map((o,i)=>h('option',{value:i,text:o[0]}))),inp=h('input',{type:'text',placeholder:'キーワード（正規表現の項目は | 区切りで複数）'});return{el:h('div',{class:'fr'},sel,inp),get:()=>mkT(+sel.value,inp.value)}};
+const hv=x=>((S.hits[S.cur]||{})[x])||[0,''];
+const cls=x=>{const c=x[0]||'';return /[ぁ-ゖ]/.test(c)?0:/[ァ-ヺー]/.test(c)?1:/[一-鿿々]/.test(c)?2:/[A-Za-zＡ-Ｚａ-ｚ]/.test(c)?3:/[0-9０-９]/.test(c)?4:5};
+const cp=(a,b)=>a>b?1:a<b?-1:0;
+const cmpOf=m=>(a,b)=>{const[x,i]=a,[y,j]=b,hx=hv(x),hy=hv(y);const t=m==='n+'?hy[0]-hx[0]:m==='n-'?hx[0]-hy[0]:m==='d-'?cp(hy[1],hx[1]):m==='d+'?cp(hx[1],hy[1]):m==='c'?(cls(x)-cls(y)||cp(x.toLowerCase(),y.toLowerCase())):0;return t||i-j};
+const alts=t=>isRx(t)?t.value.split('|'):[t.value];
+function andStats(r){const u=new Set(r.terms.flatMap(alts)),keys=Object.keys(S.hits[S.cur]||{}).filter(k=>k.includes('|')&&k.split(' | ').every(p=>u.has(p))),box=h('div',{class:'blk'}),ch=h('div',{class:'chips'});let srt='n+';
+ const draw=()=>ch.replaceChildren(...keys.map((x,i)=>[x,i]).sort(cmpOf(srt)).slice(0,100).map(([x])=>h('span',{class:'chip',title:'最後の除外: '+hv(x)[1]},h('span',{text:x}),h('small',{class:'m',text:' ×'+hv(x)[0]}))));
+ box.append(h('div',{class:'m',text:`組み合わせ別の除外件数（${keys.length}組）`}),keys.length>1?h('select',{'aria-label':'並べ替え',on:{change:e=>{srt=e.target.value;draw()}}},[['n+','多い順'],['n-','少ない順'],['d-','新しい順'],['d+','古い順'],['c','文字種順']].map(([v,t])=>h('option',{value:v,text:t}))):null,ch);draw();return box}
+async function loadHits(){try{S.hits=JSON.parse((await load('stats/keyword_hits.json')).text)}catch(e){S.hits={}}}
 const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g,'')),c=>c.charCodeAt(0)));
 const enc=s=>{const u=new TextEncoder().encode(s);let b='';for(let i=0;i<u.length;i+=8192)b+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(b)};
 async function api(p,o={}){const r=await fetch('https://api.github.com'+p,{...o,headers:{Authorization:'Bearer '+S.tok,Accept:'application/vnd.github+json',...o.headers}});if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,160));return r}
@@ -64,7 +73,7 @@ async function login(){try{S.user=$('#u').value.trim();S.tok=$('#t').value.trim(
  const me=await(await api('/user')).json();if(me.login.toLowerCase()!==S.user.toLowerCase())throw Error('ユーザー名がトークンの持ち主と一致しません');
  const rp=await(await api('/repos/'+S.repo)).json();if(rp.permissions&&!rp.permissions.push)throw Error('このリポジトリへの書き込み権限がありません');S.br=rp.default_branch;
  const c=JSON.stringify({u:S.user,t:S.tok,r:S.repo});sessionStorage.tb=c;$('#rm').checked?localStorage.tb=c:localStorage.removeItem('tb');
- await loadAll();$('#login').hidden=true;$('#app').hidden=false;tabs();render()}catch(e){$('#le').textContent=e.message}}
+ await loadAll();await loadHits();$('#login').hidden=true;$('#app').hidden=false;tabs();render()}catch(e){$('#le').textContent=e.message}}
 function tabs(){const n=$('#tabs');n.replaceChildren(...Object.keys(FILES).map(k=>h('button',{'aria-pressed':k===S.cur,on:{click:()=>{S.cur=k;tabs();render()}},text:k==='feeds'?'RSSフィード':'フィルタ '+k})));status()}
 function status(){const d=Object.keys(S.D).filter(dirty);$('#sv').disabled=!d.length;$('#st').textContent=d.length?'未保存: '+d.join(', '):'保存済み'}
 window.onbeforeunload=e=>Object.keys(S.D).some(dirty)?(e.preventDefault(),''):undefined;
@@ -98,7 +107,7 @@ function rules(v){const k=S.cur,w=S.D[k].work,list=h('div'),res=h('div',{class:'
   const terms=cr.flatMap(c=>c.get());if(!nm.value.trim()||!terms.length)return alert('ルール名と条件を入力してください');
   const nr={name:nm.value.trim(),enabled:true,match:mt.value,terms,result:'reject',label:dests(k)[+ds.value][1]};
   const i=w.findIndex(r=>r.match==='always');w.splice(i<0?w.length:i,0,nr);render()}}}))));
- v.append(h('div',{class:'row'},q),res,h('div',{class:'row'},nf),add,list);draw()}
+ v.append(h('div',{class:'row'},q,h('button',{text:'件数を再読込',on:{click:async()=>{await loadHits();render()}}})),res,h('div',{class:'row'},nf),add,list);draw()}
 function card(k,r,w,dnd){const d=h('details',{class:r.enabled?'':'off'}),sm=h('summary');let built=false;d._r=r;
  const hd=h('span',{class:'hd',title:'ドラッグで並べ替え'},'≡');hd.onpointerdown=e=>dnd(e,d,r);hd.onclick=e=>{e.preventDefault();e.stopPropagation()};
  const head=()=>{sm.replaceChildren(...(r.match==='always'?[]:[hd]),h('b',{text:r.name}),h('small',{text:`${r.match==='always'?'常に':r.match==='all'?'AND':'OR'} / ${count(r)}語 → ${dest(k,r)}`}))};head();
@@ -111,15 +120,16 @@ function card(k,r,w,dnd){const d=h('details',{class:r.enabled?'':'off'}),sm=h('s
  const build=()=>{body.replaceChildren();const top=h('div',{class:'row'},
   h('label',{},h('input',{type:'checkbox',...(r.enabled?{checked:''}:{}),on:{change:e=>{r.enabled=e.target.checked;d.className=r.enabled?'':'off';status()}}}),' 有効'),
   h('button',{class:'x',text:'ルールを削除',on:{click:()=>{if(confirm(`「${r.name}」を削除しますか？`)){w.splice(w.indexOf(r),1);render()}}}}));body.append(top,ctl());
-  blocks(r).forEach(b=>body.append(blk(r,b,build,head)));if(r.match!=='always')body.append(addCond())};
+  blocks(r).forEach(b=>body.append(blk(r,b,build,head)));if(r.match==='all')body.append(andStats(r));if(r.match!=='always')body.append(addCond())};
  d.append(sm,body);d.addEventListener('toggle',()=>{if(d.open&&!built){built=true;build()}});return d}
-function blk(r,b,rebuild,head){const box=h('div',{class:'blk'}),all=kws(r,b);let lim=100,flt='',end=false;
+function blk(r,b,rebuild,head){const box=h('div',{class:'blk'}),all=kws(r,b);let lim=100,flt='',end=false,srt='o',z=false;
  const t=b.t,msg=h('div',{class:'er'});
  const save=a=>{if(b.rx&&a.some(x=>!x)){msg.textContent='空のキーワードは追加できません';return}setKws(r,b,a);head();status();rebuild()};
  box.append(h('div',{class:'m',text:`${fj(t)}${oj(t)}（${all.length}語）`}));
  if(all.length>30)box.append(h('input',{type:'text',placeholder:'この条件内を絞り込み',on:{input:e=>{flt=e.target.value.toLowerCase();draw()}}}));
+ if(all.length>1&&r.match!=='all')box.append(h('div',{class:'row'},h('select',{'aria-label':'並べ替え',on:{change:e=>{srt=e.target.value;draw()}}},[['o','元の順'],['n+','除外が多い順'],['n-','除外が少ない順'],['d-','最後の除外が新しい順'],['d+','最後の除外が古い順'],['c','文字種順']].map(([v,t])=>h('option',{value:v,text:t}))),h('label',{class:'m'},h('input',{type:'checkbox',on:{change:e=>{z=e.target.checked;draw()}}}),' 0件のみ')));
  const ch=h('div',{class:'chips'});box.append(ch);
- const draw=()=>{const cur=kws(r,b);const shown=cur.map((x,i)=>[x,i]).filter(([x])=>x.toLowerCase().includes(flt));ch.replaceChildren(...(end?shown.slice(-lim):shown.slice(0,lim)).map(([x,i])=>h('span',{class:'chip',title:'クリックで編集'},h('span',{text:x,on:{click:()=>{const n=prompt('変更（空欄で削除）',x);if(n===null)return;const c=kws(r,b);const p=n.split('|').map(s=>s.trim()).filter(Boolean);c.splice(i,1,...p);save(c)}}}),h('button',{class:'x',text:'×','aria-label':'削除',on:{click:()=>{const c=kws(r,b);c.splice(i,1);if(!c.length){alert('最後の1語です。ルールごと削除してください');return}save(c)}}}))));
+ const draw=()=>{const cur=kws(r,b);const shown=cur.map((x,i)=>[x,i]).filter(([x])=>x.toLowerCase().includes(flt)&&(!z||!hv(x)[0])).sort(cmpOf(srt));ch.replaceChildren(...(end?shown.slice(-lim):shown.slice(0,lim)).map(([x,i])=>h('span',{class:'chip',title:'クリックで編集'},h('span',{text:x,on:{click:()=>{const n=prompt('変更（空欄で削除）',x);if(n===null)return;const c=kws(r,b);const p=n.split('|').map(s=>s.trim()).filter(Boolean);c.splice(i,1,...p);save(c)}}}),r.match!=='all'&&hv(x)[0]?h('small',{class:'m',text:' ×'+hv(x)[0],title:'最後の除外: '+hv(x)[1]}):null,h('button',{class:'x',text:'×','aria-label':'削除',on:{click:()=>{const c=kws(r,b);c.splice(i,1);if(!c.length){alert('最後の1語です。ルールごと削除してください');return}save(c)}}}))));
   if(shown.length>lim){const bs=[h('button',{text:`さらに表示（残り${shown.length-lim}）`,on:{click:()=>{lim+=150;draw()}}}),h('button',{text:end?'先頭を表示':'最後を表示',on:{click:()=>{end=!end;draw();(end?ch.lastElementChild:ch.firstElementChild).scrollIntoView({block:'nearest'})}}})];end?ch.prepend(...bs):ch.append(...bs)}};draw();
  const ta=h('textarea',{placeholder:'追加するキーワード（改行または | 区切り）'}),raw=h('input',{type:'checkbox'});
  box.append(ta,h('div',{class:'row'},h('label',{class:'m'},raw,' 正規表現のまま'),h('button',{text:'追加',on:{click:()=>{const cur=kws(r,b),have=new Set(cur.map(x=>x.toLowerCase()));let n=0;
