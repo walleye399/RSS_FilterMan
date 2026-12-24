@@ -43,7 +43,7 @@ const RX='filtaquilla@mesquilla.com#',FILES={a:'rules/rules_a.json',b:'rules/rul
 const DEST={a:{def:'X_Excluded',map:{}},b:{def:'X_Excluded',map:{Sent:'B_ExcludedBlogs'}}};
 const $=s=>document.querySelector(s);
 const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a))x==='on'?Object.entries(v).forEach(([n,f])=>e.addEventListener(n,f)):x==='text'?e.textContent=v:e.setAttribute(x,v);k.flat().forEach(c=>c!=null&&e.append(c));return e};
-const S={D:{},cur:'a',hits:{}};
+const S={D:{},cur:'a',hits:{},fh:{}};
 const isRx=t=>t.field.startsWith(RX);
 const fj=t=>isRx(t)?(t.field.endsWith('subjectRegex')?'件名':'本文')+'(正規表現)':{subject:'件名',from:'差出人',body:'本文','content-base':'記事URL'}[t.field];
 const oj=t=>isRx(t)?'に一致':({contains:'に含む','begins with':'で始まる','ends with':'で終わる',is:'と一致'}[t.op]||t.op);
@@ -77,7 +77,7 @@ async function login(){try{S.user=$('#u').value.trim();S.tok=$('#t').value.trim(
  const me=await(await api('/user')).json();if(me.login.toLowerCase()!==S.user.toLowerCase())throw Error('ユーザー名がトークンの持ち主と一致しません');
  const rp=await(await api('/repos/'+S.repo)).json();if(rp.permissions&&!rp.permissions.push)throw Error('このリポジトリへの書き込み権限がありません');S.br=rp.default_branch;
  const c=JSON.stringify({u:S.user,t:S.tok,r:S.repo});sessionStorage.tb=c;$('#rm').checked?localStorage.tb=c:localStorage.removeItem('tb');
- await loadAll();await loadHits();$('#login').hidden=true;$('#app').hidden=false;tabs();render()}catch(e){$('#le').textContent=e.message}}
+ await loadAll();await loadHits();await loadFH();$('#login').hidden=true;$('#app').hidden=false;tabs();render()}catch(e){$('#le').textContent=e.message}}
 function tabs(){const n=$('#tabs');n.replaceChildren(...['a','b','feeds','list'].map(k=>h('button',{'aria-pressed':k===S.cur,on:{click:()=>{S.cur=k;tabs();render()}},text:{feeds:'RSSフィード',list:'除外リスト'}[k]||'フィルタ '+k})));status()}
 function status(){const d=Object.keys(S.D).filter(dirty);$('#sv').disabled=!d.length;$('#st').textContent=d.length?'未保存: '+d.join(', '):'保存済み'}
 window.onbeforeunload=e=>Object.keys(S.D).some(dirty)?(e.preventDefault(),''):undefined;
@@ -175,15 +175,27 @@ function listView(v){const rows=[],L=S.D.limits.work;let o=0;
  const dflt=h('input',{type:'number',min:0,style:'width:6em',value:L.default,on:{change:e=>{L.default=Math.max(0,parseInt(e.target.value)||0);status()}}}),n=Object.values(L.keys).reduce((a,o)=>a+Object.keys(o).length,0);
  v.append(h('div',{class:'row'},q,h('button',{text:'件数を再読込',on:{click:async()=>{await loadHits();render()}}})),h('div',{class:'row'},ts,ss,h('label',{class:'m'},z,' 0件のみ'),h('label',{class:'m'},hz,' 保管件数0の語を隠す'),h('label',{class:'m'},hn,' 件名の記録がない語を隠す'),h('label',{class:'m'},hb,' 除外ブログを隠す')),h('div',{class:'row'},ag,del),
   h('div',{class:'row m'},'保管件数の初期値',dflt,h('button',{text:`個別設定を一括リセット（${n}件）`,on:{click:()=>{if(n&&confirm(`個別設定 ${n}件を、すべて初期値に戻します。`)){doUndoable('個別設定の一括リセット',()=>{L.keys={}});status();render()}}}})),h('div',{class:'row'},ub),info,tb);S.redraw=draw;draw();if(hn.checked){info.textContent='件名の記録を読み込み中…';getSamples().then(x=>{sm=x;draw()})}}
+async function loadFH(){try{S.fh=JSON.parse((await load('stats/feed_history.json')).text)}catch(e){S.fh={}}}
+const FH=u=>(S.fh.feeds||{})[u];
+function anoms(f){if(!f||!(f.runs||[]).length)return[];const r=f.runs,a=[];
+ if(r.length>1&&!r[0].ok&&!r[1].ok)a.push('連続して失敗');
+ if(r[0].ok&&r[0].n===0)a.push('記事が0件');
+ if(r[0].sec>=15)a.push(`取得が遅い(${Math.round(r[0].sec)}秒)`);
+ const b=f.last_new||f.first;if(r[0].ok&&b&&(Date.now()-Date.parse(b))/864e5>=14)a.push('14日以上新着なし');return a}
+const histLine=(f,hist,an)=>{if(!f.on)return[];if(!hist||!(hist.runs||[]).length)return[h('span',{text:'記録なし（まだ取得されていません）'})];
+ return[hist.title?h('b',{text:hist.title+'　'}):null,...hist.runs.slice(0,3).map(r=>h('span',{text:`${r.t.slice(5)} ${r.ok?'新着'+r.new:'⚠'+(r.err||'失敗').slice(0,14)}　`})),an.length?h('b',{class:'er',text:'⚠ '+an.join('・')}):null]};
 function feeds(v){const w=S.D.feeds.work,list=h('div'),inp=h('input',{type:'text',placeholder:'https://example.com/feed'});
  const info=l=>{const m=/^(\s*#\s*)?(https?:\/\/\S+)(\s+@browser)?\s*$/.exec(l);return m?{on:!m[1],url:m[2],br:!!m[3]}:null},mk=(on,u,br)=>(on?'':'# ')+u+(br?' @browser':'');
  w.forEach((l,i)=>{const f=info(l);if(!f){if(l.trim())list.append(h('div',{class:'m',text:l}));return}
-  list.append(h('div',{class:'fr'},h('input',{type:'checkbox',title:'有効',...(f.on?{checked:''}:{}),on:{change:e=>{w[i]=mk(e.target.checked,f.url,f.br);render()}}}),
+  const hist=FH(f.url),an=f.on?anoms(hist):[];if(S.onlyAn&&!an.length)return;
+  list.append(h('div',{style:'border-bottom:1px solid var(--bd);padding:4px 0'},h('div',{class:'fr'},h('input',{type:'checkbox',title:'有効',...(f.on?{checked:''}:{}),on:{change:e=>{w[i]=mk(e.target.checked,f.url,f.br);render()}}}),
    h('input',{type:'text',value:f.url,on:{change:e=>{const u=e.target.value.trim();if(!/^https?:\/\/\S+$/.test(u)){alert('URLを確認してください');e.target.value=f.url;return}w[i]=mk(f.on,u,f.br);status()}}}),
    h('label',{class:'m',title:'403やbot判定で取得できない・遅いサイト向け。ブラウザに近い通信で取得します'},h('input',{type:'checkbox',...(f.br?{checked:''}:{}),on:{change:e=>{w[i]=mk(f.on,f.url,e.target.checked);render()}}}),'ブラウザ風'),
-   h('button',{class:'x',text:'削除',on:{click:()=>{w.splice(i,1);render()}}})))});
+   h('button',{class:'x',text:'削除',on:{click:()=>{w.splice(i,1);render()}}})),h('div',{class:'m',style:'font-size:12px;padding-left:28px'},...histLine(f,hist,an))))});
  const add=h('button',{text:'追加',on:{click:()=>{const u=inp.value.trim();if(!/^https?:\/\/\S+$/.test(u))return alert('URLを確認してください');if(w.some(l=>(info(l)||{}).url===u))return alert('登録済みです');let i=w.length;while(i>0&&!w[i-1].trim())i--;w.splice(i,0,u);render()}}});
- v.append(h('p',{class:'m',text:'左のチェックを外すと「# 」でコメントアウトされます（取得されません）。「ブラウザ風」にチェックすると、行末に「@browser」が付き、ブラウザに近い通信で取得します。'}),h('div',{class:'row'},inp,add),list)}
+ const act=w.map(info).filter(f=>f&&f.on),nAn=act.filter(f=>anoms(FH(f.url)).length).length,R=(S.fh.runs||[])[0];
+ const sm=h('div',{class:'blk'},h('div',{text:R?`直近の実行: ${R.t.slice(5)} ／ ${R.feeds}件中 ${R.ok}件成功・${R.fail}件失敗${R.skip?`・${R.skip}件未実行`:''} ／ 新着 ${R.new}件`:'取得履歴はまだありません（反映後の実行から記録されます）'}),h('div',{class:'m',text:`異常のあるフィード: ${nAn}件（連続失敗・記事0件・取得が遅い・14日以上新着なし）`}),h('div',{class:'row'},h('label',{class:'m'},h('input',{type:'checkbox',...(S.onlyAn?{checked:''}:{}),on:{change:e=>{S.onlyAn=e.target.checked;render()}}}),' 異常のみ表示'),h('button',{text:'履歴を再読込',on:{click:async()=>{await loadFH();render()}}})));
+ v.append(sm,h('p',{class:'m',text:'左のチェックを外すと「# 」でコメントアウトされます（取得されません）。「ブラウザ風」にチェックすると、行末に「@browser」が付き、ブラウザに近い通信で取得します。'}),h('div',{class:'row'},inp,add),list)}
 function check(){const er=[];for(const k of['a','b'])S.D[k].work.forEach(r=>r.terms.forEach(t=>{if(!isRx(t))return;if(t.value.split('|').some(x=>!x))er.push(`${k}/${r.name}: 空のキーワード（全件一致になります）`);try{new RegExp(t.value)}catch(e){er.push(`${k}/${r.name}: 正規表現エラー`)}}));return er}
 function summary(k){const d=S.D[k];if(k==='limits'||k==='dels')return'設定';if(k==='feeds'){const a=new Set(d.text.split('\n')),b=new Set(d.work);return`+${[...b].filter(x=>!a.has(x)).length} −${[...a].filter(x=>!b.has(x)).length}`}
  const m=w=>{const s=new Map();w.forEach(r=>r.terms.forEach(t=>t.value.split('|').forEach(x=>s.set(r.name+'\0'+x,1))));return s},o=m(JSON.parse(d.text)),n=m(d.work);return`+${[...n.keys()].filter(x=>!o.has(x)).length}語 −${[...o.keys()].filter(x=>!n.has(x)).length}語`}
