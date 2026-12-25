@@ -182,8 +182,11 @@ function anoms(f){if(!f||!(f.runs||[]).length)return[];const r=f.runs,a=[];
  if(r[0].ok&&r[0].n===0)a.push('記事が0件');
  if(r[0].sec>=15)a.push(`取得が遅い(${Math.round(r[0].sec)}秒)`);
  const b=f.last_new||f.first;if(r[0].ok&&b&&(Date.now()-Date.parse(b))/864e5>=14)a.push('14日以上新着なし');return a}
+const jd=i=>new Date(Date.now()+9*36e5-i*864e5).toISOString().slice(0,10);
+const dayParts=hist=>{if(!hist.days)return hist.runs.slice(0,3).map(r=>h('span',{text:`${r.t.slice(5)} ${r.ok?'新着'+r.new:'⚠'+(r.err||'失敗').slice(0,14)}　`}));
+ return[0,1,2].map(i=>{const k=jd(i),d=hist.days[k],lab=k.slice(5).replace('-','/');return d?h('span',{title:d.err||'',text:`${lab} 新着${d.new}${d.fail?` ⚠失敗${d.fail}回`:''}　`}):h('span',{class:'m',text:`${lab} 記録なし　`})})};
 const histLine=(f,hist,an)=>{if(!f.on)return[];if(!hist||!(hist.runs||[]).length)return[h('span',{text:'記録なし（まだ取得されていません）'})];
- return[hist.title?h('b',{text:hist.title+'　'}):null,...hist.runs.slice(0,3).map(r=>h('span',{text:`${r.t.slice(5)} ${r.ok?'新着'+r.new:'⚠'+(r.err||'失敗').slice(0,14)}　`})),an.length?h('b',{class:'er',text:'⚠ '+an.join('・')}):null]};
+ return[hist.title?h('b',{text:hist.title+'　'}):null,...dayParts(hist),an.length?h('b',{class:'er',text:'⚠ '+an.join('・')}):null]};
 function feeds(v){const w=S.D.feeds.work,list=h('div'),inp=h('input',{type:'text',placeholder:'https://example.com/feed'});
  const info=l=>{const m=/^(\s*#\s*)?(https?:\/\/\S+)(\s+@browser)?\s*$/.exec(l);return m?{on:!m[1],url:m[2],br:!!m[3]}:null},mk=(on,u,br)=>(on?'':'# ')+u+(br?' @browser':'');
  w.forEach((l,i)=>{const f=info(l);if(!f){if(l.trim())list.append(h('div',{class:'m',text:l}));return}
