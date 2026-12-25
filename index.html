@@ -4,8 +4,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';connect-src https://api.github.com;script-src 'unsafe-inline';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
 <title>フィルタ管理</title>
 <style>
-:root{--bg:#fbfaf7;--fg:#1d2433;--mut:#6b7385;--bd:#d9d6cc;--ac:#1f5fbf;--bad:#b3261e;--chip:#ecebe4;--sf:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#14171f;--fg:#e4e7ee;--mut:#8f97a8;--bd:#2c3242;--ac:#7aa7f0;--bad:#f2837b;--chip:#232838;--sf:#1a1e29}}
+:root{--bg:#fbfaf7;--fg:#1d2433;--mut:#6b7385;--bd:#d9d6cc;--ac:#1f5fbf;--bad:#b3261e;--chip:#ecebe4;--sf:#fff;--ok:#1a7f37;--ng:#cf222e}
+@media(prefers-color-scheme:dark){:root{--bg:#14171f;--fg:#e4e7ee;--mut:#8f97a8;--bd:#2c3242;--ac:#7aa7f0;--bad:#f2837b;--chip:#232838;--sf:#1a1e29;--ok:#56d364;--ng:#ff8182}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif}
 main{max-width:860px;margin:0 auto;padding:12px 14px 80px}
 header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--bd);z-index:5}
@@ -22,7 +22,7 @@ summary b{flex:1;overflow-wrap:anywhere}small,.m{color:var(--mut);font-size:13px
 .bd{padding:4px 12px 12px;border-top:1px solid var(--bd)}.off summary b{text-decoration:line-through;color:var(--mut)}
 .blk{margin:10px 0}.chips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
 .chip{background:var(--chip);border-radius:5px;padding:1px 4px 1px 8px;font-size:13px;cursor:pointer;overflow-wrap:anywhere}
-.er{color:var(--bad)}textarea{width:100%;height:56px}
+.er{color:var(--bad)}.ok{color:var(--ok);font-weight:600}.ng{color:var(--ng);font-weight:600}textarea{width:100%;height:56px}
 #login{max-width:420px;margin:40px auto}#login label{display:block;margin:10px 0 2px;font-size:13px}#login input[type=text],#login input[type=password]{width:100%}
 .hd{cursor:grab;touch-action:none;user-select:none;padding:0 6px;font-size:18px;line-height:1;color:var(--mut)}.drag{opacity:.45}.dl{height:3px;background:var(--ac);border-radius:2px;margin:3px 0}
 dialog{background:var(--sf);color:var(--fg);border:1px solid var(--bd);border-radius:10px;width:min(560px,92vw)}dialog::backdrop{background:#0008}
@@ -183,8 +183,8 @@ function anoms(f){if(!f||!(f.runs||[]).length)return[];const r=f.runs,a=[];
  if(r[0].sec>=15)a.push(`取得が遅い(${Math.round(r[0].sec)}秒)`);
  const b=f.last_new||f.first;if(r[0].ok&&b&&(Date.now()-Date.parse(b))/864e5>=14)a.push('14日以上新着なし');return a}
 const jd=i=>new Date(Date.now()+9*36e5-i*864e5).toISOString().slice(0,10);
-const dayParts=hist=>{if(!hist.days)return hist.runs.slice(0,3).map(r=>h('span',{text:`${r.t.slice(5)} ${r.ok?'新着'+r.new:'⚠'+(r.err||'失敗').slice(0,14)}　`}));
- return[0,1,2].map(i=>{const k=jd(i),d=hist.days[k],lab=k.slice(5).replace('-','/');return d?h('span',{title:d.err||'',text:`${lab} 新着${d.new}${d.fail?` ⚠失敗${d.fail}回`:''}　`}):h('span',{class:'m',text:`${lab} 記録なし　`})})};
+const dayParts=hist=>{if(!hist.days)return hist.runs.slice(0,3).map(r=>h('span',{class:r.ok&&r.new>0?'ok':'ng',text:`${r.t.slice(5)} ${r.ok?'新着'+r.new:'⚠'+(r.err||'失敗').slice(0,14)}　`}));
+ return[0,1,2].map(i=>{const k=jd(i),d=hist.days[k],lab=k.slice(5).replace('-','/');return d?h('span',{class:d.new>0?'ok':'ng',title:d.err||'',text:`${lab} 新着${d.new}${d.fail?` ⚠失敗${d.fail}回`:''}　`}):h('span',{class:'m',text:`${lab} 記録なし　`})})};
 const histLine=(f,hist,an)=>{if(!f.on)return[];if(!hist||!(hist.runs||[]).length)return[h('span',{text:'記録なし（まだ取得されていません）'})];
  return[hist.title?h('b',{text:hist.title+'　'}):null,...dayParts(hist),an.length?h('b',{class:'er',text:'⚠ '+an.join('・')}):null]};
 function feeds(v){const w=S.D.feeds.work,list=h('div'),inp=h('input',{type:'text',placeholder:'https://example.com/feed'});
