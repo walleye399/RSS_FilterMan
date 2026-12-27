@@ -184,7 +184,12 @@ function anoms(f){if(!f||!(f.runs||[]).length)return[];const r=f.runs,a=[];
  const b=f.last_new||f.first;if(r[0].ok&&b&&(Date.now()-Date.parse(b))/864e5>=14)a.push('14日以上新着なし');return a}
 const jd=i=>new Date(Date.now()+9*36e5-i*864e5).toISOString().slice(0,10);
 const dayParts=hist=>{if(!hist.days)return hist.runs.slice(0,3).map(r=>h('span',{class:r.ok&&r.new>0?'ok':'ng',text:`${r.t.slice(5)} ${r.ok?'新着'+r.new:'⚠'+(r.err||'失敗').slice(0,14)}　`}));
- return[0,1,2].map(i=>{const k=jd(i),d=hist.days[k],lab=k.slice(5).replace('-','/');return d?h('span',{class:d.new>0?'ok':'ng',title:d.err||'',text:`${lab} 新着${d.new}${d.fail?` ⚠失敗${d.fail}回`:''}　`}):h('span',{class:'m',text:`${lab} 記録なし　`})})};
+ const ks=[0,1,2,3,4,5,6].map(jd),last=ks.reduce((a,k,i)=>hist.days[k]?i:a,-1),out=[];
+ ks.forEach((k,i)=>{if(i>last)return;const d=hist.days[k],lab=k.slice(5).replace('-','/');out.push(d?h('span',{class:d.new>0?'ok':'ng',title:d.err||'',text:`${lab} 新着${d.new}${d.fail?` ⚠失敗${d.fail}回`:''}　`}):h('span',{class:'m',text:`${lab} 記録なし　`}))});
+ if(last<6)out.push(h('span',{class:'m',text:last<0?'直近7日の記録なし':'それ以前は記録なし'}));return out};
+const mark7=(hist,f)=>{const ds=f.on&&hist&&hist.days?[0,1,2,3,4,5,6].map(i=>hist.days[jd(i)]).filter(Boolean):[];
+ if(!ds.length)return h('span',{class:'m',text:'○',title:f.on?'直近7日の記録なし':'無効'});
+ const g=ds.some(d=>d.new>0);return h('span',{class:g?'ok':'ng',text:g?'●':'▲',title:g?'直近7日に新着あり':'直近7日すべて新着なし','aria-label':g?'直近7日に新着あり':'直近7日すべて新着なし'})};
 const histLine=(f,hist,an)=>{if(!f.on)return[];if(!hist||!(hist.runs||[]).length)return[h('span',{text:'記録なし（まだ取得されていません）'})];
  return[hist.title?h('b',{text:hist.title+'　'}):null,...dayParts(hist),an.length?h('b',{class:'er',text:'⚠ '+an.join('・')}):null]};
 function feeds(v){const w=S.D.feeds.work,list=h('div'),inp=h('input',{type:'text',placeholder:'https://example.com/feed'});
@@ -192,7 +197,7 @@ function feeds(v){const w=S.D.feeds.work,list=h('div'),inp=h('input',{type:'text
  w.forEach((l,i)=>{const f=info(l);if(!f){if(l.trim())list.append(h('div',{class:'m',text:l}));return}
   const hist=FH(f.url),an=f.on?anoms(hist):[];if(S.onlyAn&&!an.length)return;
   list.append(h('div',{style:'border-bottom:1px solid var(--bd);padding:4px 0'},h('div',{class:'fr'},h('input',{type:'checkbox',title:'有効',...(f.on?{checked:''}:{}),on:{change:e=>{w[i]=mk(e.target.checked,f.url,f.br);render()}}}),
-   h('input',{type:'text',value:f.url,on:{change:e=>{const u=e.target.value.trim();if(!/^https?:\/\/\S+$/.test(u)){alert('URLを確認してください');e.target.value=f.url;return}w[i]=mk(f.on,u,f.br);status()}}}),
+   mark7(hist,f),h('input',{type:'text',value:f.url,on:{change:e=>{const u=e.target.value.trim();if(!/^https?:\/\/\S+$/.test(u)){alert('URLを確認してください');e.target.value=f.url;return}w[i]=mk(f.on,u,f.br);status()}}}),
    h('label',{class:'m',title:'403やbot判定で取得できない・遅いサイト向け。ブラウザに近い通信で取得します'},h('input',{type:'checkbox',...(f.br?{checked:''}:{}),on:{change:e=>{w[i]=mk(f.on,f.url,e.target.checked);render()}}}),'ブラウザ風'),
    h('button',{class:'x',text:'削除',on:{click:()=>{w.splice(i,1);render()}}})),h('div',{class:'m',style:'font-size:12px;padding-left:28px'},...histLine(f,hist,an))))});
  const add=h('button',{text:'追加',on:{click:()=>{const u=inp.value.trim();if(!/^https?:\/\/\S+$/.test(u))return alert('URLを確認してください');if(w.some(l=>(info(l)||{}).url===u))return alert('登録済みです');let i=w.length;while(i>0&&!w[i-1].trim())i--;w.splice(i,0,u);render()}}});
